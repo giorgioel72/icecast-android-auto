@@ -7,7 +7,6 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -53,13 +52,6 @@ class RadioPlaybackService : MediaLibraryService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
-
-        player.addListener(object : Player.Listener {
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                player.prepare()
-                player.play()
-            }
-        })
 
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, CustomLibraryCallback())
             .build()
@@ -119,30 +111,15 @@ class RadioPlaybackService : MediaLibraryService() {
             }
         }
 
-        // Quando si seleziona un canale su Android Auto, carica l'intera scaletta
-        // in modo che i pulsanti Destra/Sinistra (Avanti/Indietro) funzionino anche in auto
-        override fun onSetMediaItems(
+        override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
-            mediaItems: MutableList<MediaItem>,
-            startIndex: Int,
-            startPositionMs: Long
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            val firstRequested = mediaItems.firstOrNull()
-            if (cachedChannels.isNotEmpty() && firstRequested != null) {
-                val foundIdx = cachedChannels.indexOfFirst { it.mediaId == firstRequested.mediaId }
-                if (foundIdx != -1) {
-                    return Futures.immediateFuture(
-                        MediaSession.MediaItemsWithStartPosition(cachedChannels, foundIdx, 0L)
-                    )
-                }
-            }
+            mediaItems: MutableList<MediaItem>
+        ): ListenableFuture<MutableList<MediaItem>> {
             val resolved = mediaItems.map { item ->
                 cachedChannels.find { it.mediaId == item.mediaId } ?: item
-            }
-            return Futures.immediateFuture(
-                MediaSession.MediaItemsWithStartPosition(resolved, startIndex.coerceAtLeast(0), 0L)
-            )
+            }.toMutableList()
+            return Futures.immediateFuture(resolved)
         }
     }
 
