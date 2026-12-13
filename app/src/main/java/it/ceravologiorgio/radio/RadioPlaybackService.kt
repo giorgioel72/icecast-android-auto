@@ -7,6 +7,8 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -51,7 +53,28 @@ class RadioPlaybackService : MediaLibraryService() {
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
-            .build()
+            .build().apply {
+                repeatMode = Player.REPEAT_MODE_ALL
+
+                addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        // Se un flusso o brano termina e il loop è attivo, ricarica e riparte
+                        if (playbackState == Player.STATE_ENDED && repeatMode != Player.REPEAT_MODE_OFF) {
+                            seekTo(0L)
+                            prepare()
+                            play()
+                        }
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        // Se cade la connessione Icecast e il loop è attivo, riconnette automaticamente
+                        if (repeatMode != Player.REPEAT_MODE_OFF) {
+                            prepare()
+                            play()
+                        }
+                    }
+                })
+            }
 
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, CustomLibraryCallback())
             .build()
