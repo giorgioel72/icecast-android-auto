@@ -29,6 +29,7 @@ class MainActivity : AppCompatActivity() {
     private var browser: MediaBrowser? = null
     private val loadedItems = mutableListOf<MediaItem>()
     private var currentIndex: Int = -1
+    private var loopEnabled: Boolean = true
 
     private lateinit var headerSubtitle: TextView
     private lateinit var coverView: ImageView
@@ -37,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPrev: Button
     private lateinit var btnPlayPause: Button
     private lateinit var btnNext: Button
+    private lateinit var btnLoop: Button
     private lateinit var listView: ListView
     private lateinit var channelAdapter: ChannelAdapter
 
@@ -76,17 +78,34 @@ class MainActivity : AppCompatActivity() {
         titleBlock.addView(appHeader)
         titleBlock.addView(headerSubtitle)
 
+        btnLoop = Button(this).apply {
+            text = "🔁 Loop: ON"
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#0F172A"))
+            background = createRoundedBg("#38BDF8", 12)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = dp(8)
+            }
+            setOnClickListener { toggleLoop() }
+        }
+
         val btnRefresh = Button(this).apply {
             text = "↻ Aggiorna"
             textSize = 12f
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = createRoundedBg("#1E293B", 12)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             setOnClickListener { loadChannels() }
         }
 
         topBar.addView(titleBlock)
+        topBar.addView(btnLoop)
         topBar.addView(btnRefresh)
         rootLayout.addView(topBar)
 
@@ -103,7 +122,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Copertina posizionata direttamente sopra il titolo del flusso
         coverView = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(170), dp(170)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -220,6 +238,9 @@ class MainActivity : AppCompatActivity() {
             val mediaBrowser = browserFuture.get()
             browser = mediaBrowser
 
+            loopEnabled = mediaBrowser.repeatMode != Player.REPEAT_MODE_OFF
+            updateLoopButtonUI()
+
             mediaBrowser.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     btnPlayPause.text = if (isPlaying) "⏸" else "▶"
@@ -227,10 +248,34 @@ class MainActivity : AppCompatActivity() {
                         trackArtistView.text = if (isPlaying) "● IN ONDA LIVE" else "In pausa"
                     }
                 }
+
+                override fun onRepeatModeChanged(repeatMode: Int) {
+                    loopEnabled = repeatMode != Player.REPEAT_MODE_OFF
+                    updateLoopButtonUI()
+                }
             })
 
             loadChannels()
         }, MoreExecutors.directExecutor())
+    }
+
+    private fun toggleLoop() {
+        val mediaBrowser = browser ?: return
+        loopEnabled = !loopEnabled
+        mediaBrowser.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+        updateLoopButtonUI()
+    }
+
+    private fun updateLoopButtonUI() {
+        if (loopEnabled) {
+            btnLoop.text = "🔁 Loop: ON"
+            btnLoop.setTextColor(Color.parseColor("#0F172A"))
+            btnLoop.background = createRoundedBg("#38BDF8", 12)
+        } else {
+            btnLoop.text = "🔁 Loop: OFF"
+            btnLoop.setTextColor(Color.parseColor("#94A3B8"))
+            btnLoop.background = createRoundedBg("#1E293B", 12)
+        }
     }
 
     private fun loadChannels() {
@@ -261,7 +306,7 @@ class MainActivity : AppCompatActivity() {
         currentIndex = index
         val selected = loadedItems[index]
 
-        // Imposta direttamente il singolo flusso selezionato per evitare reset sulla prima traccia
+        mediaBrowser.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         mediaBrowser.stop()
         mediaBrowser.clearMediaItems()
         mediaBrowser.setMediaItem(selected)
