@@ -119,15 +119,30 @@ class RadioPlaybackService : MediaLibraryService() {
             }
         }
 
-        override fun onAddMediaItems(
+        // Quando si seleziona un canale su Android Auto, carica l'intera scaletta
+        // in modo che i pulsanti Destra/Sinistra (Avanti/Indietro) funzionino anche in auto
+        override fun onSetMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
-            mediaItems: MutableList<MediaItem>
-        ): ListenableFuture<MutableList<MediaItem>> {
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val firstRequested = mediaItems.firstOrNull()
+            if (cachedChannels.isNotEmpty() && firstRequested != null) {
+                val foundIdx = cachedChannels.indexOfFirst { it.mediaId == firstRequested.mediaId }
+                if (foundIdx != -1) {
+                    return Futures.immediateFuture(
+                        MediaSession.MediaItemsWithStartPosition(cachedChannels, foundIdx, 0L)
+                    )
+                }
+            }
             val resolved = mediaItems.map { item ->
                 cachedChannels.find { it.mediaId == item.mediaId } ?: item
-            }.toMutableList()
-            return Futures.immediateFuture(resolved)
+            }
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(resolved, startIndex.coerceAtLeast(0), 0L)
+            )
         }
     }
 
@@ -145,7 +160,6 @@ class RadioPlaybackService : MediaLibraryService() {
             conn.disconnect()
 
             if (originalBitmap != null) {
-                // Ridimensiona a max 512x512 per compatibilità con Android Auto
                 val scaled = Bitmap.createScaledBitmap(originalBitmap, 512, 512, true)
                 val stream = ByteArrayOutputStream()
                 scaled.compress(Bitmap.CompressFormat.PNG, 90, stream)
