@@ -43,14 +43,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Sfondo principale scuro elegante stile Web Radio
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0F172A"))
             setPadding(dp(16), dp(16), dp(16), dp(12))
         }
 
-        // Barra superiore con titolo app e pulsante Aggiorna
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -92,7 +90,6 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(btnRefresh)
         rootLayout.addView(topBar)
 
-        // Scheda Player Centrale (Copertina direttamente sopra il titolo del flusso + controlli)
         val playerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -106,7 +103,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Copertina grande del flusso in onda
+        // Copertina posizionata direttamente sopra il titolo del flusso
         coverView = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(170), dp(170)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -117,7 +114,6 @@ class MainActivity : AppCompatActivity() {
             setImageResource(android.R.drawable.ic_media_play)
         }
 
-        // Titolo del flusso (posizionato immediatamente sotto la copertina)
         trackTitleView = TextView(this).apply {
             text = "Seleziona una stazione"
             textSize = 20f
@@ -136,7 +132,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(16))
         }
 
-        // Barra pulsanti: Sinistra (Precedente) - Centro (Play/Pausa) - Destra (Successivo)
         val controlsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -164,10 +159,10 @@ class MainActivity : AppCompatActivity() {
                     if (player.isPlaying) {
                         player.pause()
                     } else {
-                        if (currentIndex == -1 && loadedItems.isNotEmpty()) {
+                        if (currentIndex in loadedItems.indices) {
+                            playChannelAt(currentIndex)
+                        } else if (loadedItems.isNotEmpty()) {
                             playChannelAt(0)
-                        } else {
-                            player.play()
                         }
                     }
                 }
@@ -195,7 +190,6 @@ class MainActivity : AppCompatActivity() {
         playerCard.addView(controlsRow)
         rootLayout.addView(playerCard)
 
-        // Intestazione elenco canali
         val listLabel = TextView(this).apply {
             text = "TUTTI I CANALI"
             textSize = 12f
@@ -205,7 +199,6 @@ class MainActivity : AppCompatActivity() {
         }
         rootLayout.addView(listLabel)
 
-        // Lista canali con mini-copertina a sinistra
         listView = ListView(this).apply {
             dividerHeight = dp(8)
             divider = null
@@ -220,7 +213,6 @@ class MainActivity : AppCompatActivity() {
         rootLayout.addView(listView)
         setContentView(rootLayout)
 
-        // Connessione al servizio Media3
         val sessionToken = SessionToken(this, ComponentName(this, RadioPlaybackService::class.java))
         val browserFuture = MediaBrowser.Builder(this, sessionToken).buildAsync()
 
@@ -233,17 +225,6 @@ class MainActivity : AppCompatActivity() {
                     btnPlayPause.text = if (isPlaying) "⏸" else "▶"
                     if (currentIndex in loadedItems.indices) {
                         trackArtistView.text = if (isPlaying) "● IN ONDA LIVE" else "In pausa"
-                    }
-                }
-
-                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    mediaItem?.let { item ->
-                        val idx = loadedItems.indexOfFirst { it.mediaId == item.mediaId }
-                        if (idx != -1) {
-                            currentIndex = idx
-                            updatePlayerUI(loadedItems[idx])
-                            channelAdapter.notifyDataSetChanged()
-                        }
                     }
                 }
             })
@@ -268,7 +249,6 @@ class MainActivity : AppCompatActivity() {
             if (currentIndex in loadedItems.indices) {
                 updatePlayerUI(loadedItems[currentIndex])
             } else if (loadedItems.isNotEmpty() && currentIndex == -1) {
-                // Mostra in anteprima il primo canale senza avviarlo automaticamente
                 updatePlayerUI(loadedItems[0], previewOnly = true)
             }
         }, MoreExecutors.directExecutor())
@@ -281,8 +261,10 @@ class MainActivity : AppCompatActivity() {
         currentIndex = index
         val selected = loadedItems[index]
 
-        // Carica tutta la scaletta nel player così anche i tasti auto/Bluetooth scorrono i canali
-        mediaBrowser.setMediaItems(loadedItems, index, 0L)
+        // Imposta direttamente il singolo flusso selezionato per evitare reset sulla prima traccia
+        mediaBrowser.stop()
+        mediaBrowser.clearMediaItems()
+        mediaBrowser.setMediaItem(selected)
         mediaBrowser.prepare()
         mediaBrowser.play()
 
