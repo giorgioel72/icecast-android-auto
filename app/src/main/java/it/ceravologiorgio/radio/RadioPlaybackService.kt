@@ -1,5 +1,7 @@
 package it.ceravologiorgio.radio
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -21,6 +23,7 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -51,7 +54,6 @@ class RadioPlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
 
-        // Riconnessione automatica se il flusso Icecast cade
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 player.prepare()
@@ -129,6 +131,31 @@ class RadioPlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun downloadArtworkBytes(imageUrl: String): ByteArray? {
+        return try {
+            val url = URL(imageUrl)
+            val conn = url.openConnection() as HttpURLConnection
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            conn.instanceFollowRedirects = true
+            conn.doInput = true
+            conn.connect()
+
+            val originalBitmap = BitmapFactory.decodeStream(conn.inputStream)
+            conn.disconnect()
+
+            if (originalBitmap != null) {
+                // Ridimensiona a max 512x512 per compatibilità con Android Auto
+                val scaled = Bitmap.createScaledBitmap(originalBitmap, 512, 512, true)
+                val stream = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.PNG, 90, stream)
+                stream.toByteArray()
+            } else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private suspend fun fetchChannelsFromConfig(): List<MediaItem> = withContext(Dispatchers.IO) {
         try {
             val connection = URL(CONFIG_URL).openConnection() as HttpURLConnection
@@ -164,37 +191,46 @@ class RadioPlaybackService : MediaLibraryService() {
                 val index = i + 1
                 val title = ch.optString("title")
                     .ifBlank { ch.optString("name") }
+                    .ifBlank { ch.optString("label") }
                     .ifBlank { "Negozio $index" }
 
                 val streamUrl = ch.optString("url")
                     .ifBlank { ch.optString("streamUrl") }
+                    .ifBlank { ch.optString("stream") }
                     .ifBlank { "https://radio.ceravologiorgio.it/negozio$index" }
 
                 val rawCover = ch.optString("cover")
                     .ifBlank { ch.optString("coverUrl") }
                     .ifBlank { ch.optString("image") }
+                    .ifBlank { ch.optString("logo") }
 
-                val coverUri = when {
-                    rawCover.startsWith("http://") || rawCover.startsWith("https://") -> Uri.parse(rawCover)
+                val resolvedCoverUrl = when {
+                    rawCover.startsWith("http://") || rawCover.startsWith("https://") -> rawCover
                     rawCover.isNotBlank() && !rawCover.startsWith("data:") ->
-                        Uri.parse("https://www.ceravologiorgio.it/${rawCover.trimStart('/')}")
-                    else -> Uri.parse(DEFAULT_COVER)
+                        "https://www.ceravologiorgio.it/${rawCover.trimStart('/')}"
+                    else -> "https://www.ceravologiorgio.it/cover$index.png"
                 }
 
-                val metadata = MediaMetadata.Builder()
+                val artBytes = downloadArtworkBytes(resolvedCoverUrl)
+                    ?: downloadArtworkBytes(DEFAULT_COVER)
+
+                val metadataBuilder = MediaMetadata.Builder()
                     .setTitle(title)
                     .setArtist("Radio Pizzo Calabra")
-                    .setArtworkUri(coverUri)
+                    .setArtworkUri(Uri.parse(resolvedCoverUrl))
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
-                    .build()
+
+                if (artBytes != null) {
+                    metadataBuilder.setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                }
 
                 items.add(
                     MediaItem.Builder()
                         .setMediaId("channel_$index")
                         .setUri(streamUrl)
-                        .setMediaMetadata(metadata)
+                        .setMediaMetadata(metadataBuilder.build())
                         .build()
                 )
             }
@@ -207,19 +243,25 @@ class RadioPlaybackService : MediaLibraryService() {
 
     private fun buildFallbackChannels(): List<MediaItem> {
         return (1..20).map { i ->
-            val metadata = MediaMetadata.Builder()
+            val coverUrl = "https://www.ceravologiorgio.it/cover$i.png"
+            val artBytes = downloadArtworkBytes(coverUrl) ?: downloadArtworkBytes(DEFAULT_COVER)
+
+            val metadataBuilder = MediaMetadata.Builder()
                 .setTitle("Negozio $i")
                 .setArtist("Radio Pizzo Calabra")
-                .setArtworkUri(Uri.parse("https://www.ceravologiorgio.it/cover$i.png"))
+                .setArtworkUri(Uri.parse(coverUrl))
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
-                .build()
+
+            if (artBytes != null) {
+                metadataBuilder.setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            }
 
             MediaItem.Builder()
                 .setMediaId("channel_$i")
                 .setUri("https://radio.ceravologiorgio.it/negozio$i")
-                .setMediaMetadata(metadata)
+                .setMediaMetadata(metadataBuilder.build())
                 .build()
         }
     }
