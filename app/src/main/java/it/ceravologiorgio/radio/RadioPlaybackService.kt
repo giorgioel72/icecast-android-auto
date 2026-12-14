@@ -58,7 +58,6 @@ class RadioPlaybackService : MediaLibraryService() {
 
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        // Se un flusso o brano termina e il loop è attivo, ricarica e riparte
                         if (playbackState == Player.STATE_ENDED && repeatMode != Player.REPEAT_MODE_OFF) {
                             seekTo(0L)
                             prepare()
@@ -67,7 +66,6 @@ class RadioPlaybackService : MediaLibraryService() {
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
-                        // Se cade la connessione Icecast e il loop è attivo, riconnette automaticamente
                         if (repeatMode != Player.REPEAT_MODE_OFF) {
                             prepare()
                             play()
@@ -143,6 +141,30 @@ class RadioPlaybackService : MediaLibraryService() {
                 cachedChannels.find { it.mediaId == item.mediaId } ?: item
             }.toMutableList()
             return Futures.immediateFuture(resolved)
+        }
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val targetItem = mediaItems.getOrNull(startIndex) ?: mediaItems.firstOrNull()
+            if (cachedChannels.isNotEmpty() && targetItem != null) {
+                val idx = cachedChannels.indexOfFirst { it.mediaId == targetItem.mediaId }
+                if (idx != -1) {
+                    return Futures.immediateFuture(
+                        MediaSession.MediaItemsWithStartPosition(cachedChannels, idx, 0L)
+                    )
+                }
+            }
+            val resolved = mediaItems.map { item ->
+                cachedChannels.find { it.mediaId == item.mediaId } ?: item
+            }
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(resolved, startIndex.coerceAtLeast(0), 0L)
+            )
         }
     }
 
