@@ -54,7 +54,8 @@ class RadioPlaybackService : MediaLibraryService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
-                repeatMode = Player.REPEAT_MODE_ALL
+                // Ripete sempre solo il canale corrente senza passare ad altri canali
+                repeatMode = Player.REPEAT_MODE_ONE
 
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -150,20 +151,13 @@ class RadioPlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            val targetItem = mediaItems.getOrNull(startIndex) ?: mediaItems.firstOrNull()
-            if (cachedChannels.isNotEmpty() && targetItem != null) {
-                val idx = cachedChannels.indexOfFirst { it.mediaId == targetItem.mediaId }
-                if (idx != -1) {
-                    return Futures.immediateFuture(
-                        MediaSession.MediaItemsWithStartPosition(cachedChannels, idx, 0L)
-                    )
-                }
-            }
-            val resolved = mediaItems.map { item ->
+            val requested = mediaItems.getOrNull(startIndex) ?: mediaItems.firstOrNull()
+            val resolvedSingle = requested?.let { item ->
                 cachedChannels.find { it.mediaId == item.mediaId } ?: item
             }
+            val singleList = if (resolvedSingle != null) listOf(resolvedSingle) else emptyList()
             return Futures.immediateFuture(
-                MediaSession.MediaItemsWithStartPosition(resolved, startIndex.coerceAtLeast(0), 0L)
+                MediaSession.MediaItemsWithStartPosition(singleList, 0, 0L)
             )
         }
     }
