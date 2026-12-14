@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         titleBlock.addView(headerSubtitle)
 
         btnLoop = Button(this).apply {
-            text = "🔁 Loop: ON"
+            text = "🔁 Loop Canale: ON"
             textSize = 12f
             isAllCaps = false
             setTextColor(Color.parseColor("#0F172A"))
@@ -262,17 +262,17 @@ class MainActivity : AppCompatActivity() {
     private fun toggleLoop() {
         val mediaBrowser = browser ?: return
         loopEnabled = !loopEnabled
-        mediaBrowser.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+        mediaBrowser.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         updateLoopButtonUI()
     }
 
     private fun updateLoopButtonUI() {
         if (loopEnabled) {
-            btnLoop.text = "🔁 Loop: ON"
+            btnLoop.text = "🔁 Loop Canale: ON"
             btnLoop.setTextColor(Color.parseColor("#0F172A"))
             btnLoop.background = createRoundedBg("#38BDF8", 12)
         } else {
-            btnLoop.text = "🔁 Loop: OFF"
+            btnLoop.text = "🔁 Loop Canale: OFF"
             btnLoop.setTextColor(Color.parseColor("#94A3B8"))
             btnLoop.background = createRoundedBg("#1E293B", 12)
         }
@@ -306,7 +306,7 @@ class MainActivity : AppCompatActivity() {
         currentIndex = index
         val selected = loadedItems[index]
 
-        mediaBrowser.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+        mediaBrowser.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         mediaBrowser.stop()
         mediaBrowser.clearMediaItems()
         mediaBrowser.setMediaItem(selected)
