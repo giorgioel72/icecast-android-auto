@@ -19,10 +19,13 @@ import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -253,6 +256,14 @@ class MainActivity : AppCompatActivity() {
                     loopEnabled = repeatMode != Player.REPEAT_MODE_OFF
                     updateLoopButtonUI()
                 }
+
+                override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                    val art = mediaMetadata.artworkData
+                    if (art != null) {
+                        val bmp = BitmapFactory.decodeByteArray(art, 0, art.size)
+                        if (bmp != null) coverView.setImageBitmap(bmp)
+                    }
+                }
             })
 
             loadChannels()
@@ -337,7 +348,45 @@ class MainActivity : AppCompatActivity() {
         val artBytes = item.mediaMetadata.artworkData
         if (artBytes != null) {
             val bmp = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)
-            coverView.setImageBitmap(bmp)
+            if (bmp != null) {
+                coverView.setImageBitmap(bmp)
+                return
+            }
+        }
+
+        // Fallback: prova a scaricare da artworkUri in background
+        val uri = item.mediaMetadata.artworkUri
+        if (uri != null) {
+            Thread {
+                try {
+                    val conn = (URL(uri.toString()).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 6000
+                        readTimeout = 6000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "RadioPizzoCalabra/1.0")
+                    }
+                    conn.connect()
+                    if (conn.responseCode in 200..299) {
+                        val bytes = conn.inputStream.use { it.readBytes() }
+                        conn.disconnect()
+                        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (bmp != null) {
+                            runOnUiThread {
+                                if (currentIndex in loadedItems.indices &&
+                                    loadedItems[currentIndex].mediaId == item.mediaId
+                                ) {
+                                    coverView.setImageBitmap(bmp)
+                                }
+                            }
+                        }
+                    } else {
+                        conn.disconnect()
+                        runOnUiThread { coverView.setImageResource(android.R.drawable.ic_media_play) }
+                    }
+                } catch (_: Exception) {
+                    runOnUiThread { coverView.setImageResource(android.R.drawable.ic_media_play) }
+                }
+            }.start()
         } else {
             coverView.setImageResource(android.R.drawable.ic_media_play)
         }
